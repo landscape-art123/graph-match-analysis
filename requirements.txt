@@ -1,0 +1,8 @@
+numpy
+pandas
+scipy
+opencv-python
+matplotlib
+networkx
+Pillow
+python-docx

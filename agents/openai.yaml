@@ -1,0 +1,4 @@
+interface:
+  display_name: "场馆拓扑图匹配"
+  short_description: "以外形边界优先、内部拓扑复核的方式匹配场馆，并输出分级证据与 Top 10 Word 报告。"
+  default_prompt: "Use $graph-match-analysis to match a target venue by outer boundary first and explainable internal topology second. Create one result folder named exactly after the target case, then place boundary/structure data, advanced evidence figures, Top3 analysis, and the Top10 Word report in its standard subfolders."
