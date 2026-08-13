@@ -1,129 +1,161 @@
 ---
 name: graph-match-analysis
-description: Match a target venue topology graph against the repository's venue datasets using explainable partial graph matching. Use when the user says "进行图匹配", asks to match venue/topology graphs, requests a target-case ranking, or needs a graph-matching report with mandatory publication-style analysis figures, Top 20 evidence, and Top 3 mapping visualisations.
+description: Taskbook-led architectural precedent matching for stadiums, gymnasiums, arenas, and other venue topology graphs. Use when the user asks to “进行图匹配”, match a design brief/任务书 and target CSV against an existing case library, rank Top15 precedents, evaluate area/function/FOP relationships/circulation/topology, inspect candidate origin and raw topology images, produce A–E weight-amplified design views, allow no strong prototype, or create publication-style PNG and Word evidence for architects.
 ---
 
-# 场馆拓扑图匹配分析
+# 任务书驱动的场馆案例图匹配
 
-## 执行原则
+## 目标
 
-采用两阶段可解释匹配：先比较场馆**最外形边界**，再比较内部功能与拓扑逻辑。候选可以有额外节点；测试节点缺失必须记录为未匹配并按零分处理。内部映射只在相同 `function` 内建立一对一对应，FOP 根节点 `0` 仅与 FOP 根节点对应。
+帮助建筑师从设计任务书和初步功能拓扑 CSV 中快速筛选可借鉴案例。把“建筑设计可迁移性”作为最终目标，不要把图论相似度、图像相似度或单一综合分当作结论本身。
 
-以 [references/topology-matching-method.md](references/topology-matching-method.md) 作为评分规范。需要制作结果图时，同时阅读 [references/paper-figure-standard.md](references/paper-figure-standard.md)。`origin.png` 的**最大外部轮廓**是首要评分证据；只允许使用二值外形掩膜、轮廓和几何描述子，严禁把颜色、文字、材质、内部填色、图例或通用图像特征纳入评分。
+默认采用“任务书约束 + CSV可计算证据”的五维匹配。只在用户明确要求旧版外轮廓匹配，且目标与候选确有同语义、同尺度轮廓时，才使用边界优先旧流程。
 
-## 运行依赖
+## 首要原则
 
-三个生成脚本必须使用**同一个**具备科学计算与 Word 生成依赖的 Python 环境，先执行：
+1. 先确认项目类型、目标 CSV 范围、候选库层级和根节点语义，再评分。
+2. 优先使用目标 CSV 中已经换算为 `m`、`m²` 的数值；不得从图片猜测尺度，不得自动缩放。
+3. 完整阅读任务书，提取面积、容量、功能、关键关系、流线、场地和专项要求；逐条记录证据位置。
+4. 将任务书总建筑面积与目标 CSV 局部功能面积分开。若范围不同，只记录差异，不得用总建筑面积强行缩放局部 CSV。
+5. 若目标 FOP 表示比赛场地，而候选根节点表示 `FOP Buffer` 代理，只比较根节点关系，不比较两者面积。
+6. `origin.png` 默认只用于匹配成功后的人工复核、案例定位和统一索引，不参与正式得分。
+7. 优先回查候选文件夹中的 `node_with_edge_and_origin.png` 与 `node_with_edge_good.png`；它们是原始拓扑证据，不参与正式得分，但必须进入Top15索引、Top3诊断和Word复核。
+8. 目标没有原平面图时，只能由目标CSV生成“逻辑拓扑图”，并明确标注其不代表场地轮廓、平面坐标或入口方向。
+9. 始终输出 Top15 强权重排序，但允许全部候选都不满足直接原型条件。
+10. A–E 是五种设计视角，不是优劣等级：A面积、B功能、C拓扑、D FOP层级、E全局结构。
+
+详细评分公式必须读取 [references/taskbook-led-matching-method.md](references/taskbook-led-matching-method.md)。处理 CSV、边和节点映射时读取 [references/topology-matching-method.md](references/topology-matching-method.md)。建立任务书画像时读取 [references/taskbook-profile-schema.md](references/taskbook-profile-schema.md)。生成交付物时读取 [references/delivery-contract.md](references/delivery-contract.md) 与 [references/paper-figure-standard.md](references/paper-figure-standard.md)。定位项目目录时读取 [references/repository-layout.md](references/repository-layout.md)。
+
+## 标准流程
+
+### 1. 检查输入
+
+确认：
+
+- 目标目录含 `nodes_good.csv`、`edges_good.csv`；`origin.png` 可选但建议保留。
+- 候选库每个案例含 `nodes_good.csv`、`edges_good.csv`；成功候选应有 `origin.png`。
+- 正式可视化候选还应有 `node_with_edge_and_origin.png` 与 `node_with_edge_good.png`；缺失时允许保留数值排名，但必须标记“原始拓扑证据缺失”，不得用重绘图冒充源文件。
+- 任务书为 `.docx`、`.pdf` 或可读取文本；没有任务书时仍建立“CSV-only临时画像”，并明确缺失。
+- 一次运行只使用一个候选层级和一个场馆类型，不要混合 `L1`、`L1_TF`、`L2`、体育馆和体育场。
+
+读取 CSV 时依次尝试 UTF-8-SIG、UTF-8、GB18030。过滤 `T/F=F`，清理失效端点、自环和重复边，验证唯一根节点和边权语义。缺失字段标为 unavailable，不得用零分或图片推断代替。
+
+### 2. 提取并解释任务书
+
+对 DOCX 先运行：
 
 ```powershell
-python -m pip install -r "<skill-dir>/requirements.txt"
+python "<skill-dir>/scripts/extract_taskbook.py" `
+  --input "<taskbook.docx>" --output "<working-dir>/taskbook_raw.json"
 ```
 
-匹配需要 `scipy` 的匈牙利算法，Word 汇总需要 `python-docx`；二者不可分别遗漏。生成 Word 后仍需本地 LibreOffice 或 Word 的无界面 PDF 导出能力进行逐页渲染复核。
+对 PDF 任务书使用 PDF 工具逐页提取文本与关键页截图，并保留页码证据；不要把 PDF 强行交给 DOCX 提取脚本。
 
-## 输入与预处理
+完整阅读提取后的段落、表格和媒体索引，再生成 `taskbook_profile.json`。不要只做关键词计数。至少判断：
 
-1. 确认目标案例和候选案例均有 `nodes_good.csv`、`edges_good.csv` 和 `origin.png`；外形图缺失或无法提取最大外轮廓的候选必须跳过并记录原因。
-2. 依次尝试 UTF-8-SIG、UTF-8、GB18030 读取 CSV，统一历史列名，并记录实际编码和字段别名。
-3. 将 `node_id`、`area` 转为数值，过滤 `T/F=F` 节点，拒绝重复节点、无效 FOP 根节点和无法解析的关键字段。
-4. 将 `quadrant` 解析为 0-4 的集合；缺失或全空时将方向维度标为不可用，而不是零分。
-5. 清洗边：删除指向不存在节点的边、自环与重复边；验证 `weight=1` 仅连接 FOP，`weight=0.5` 不连接 FOP。将清洗统计写入 JSON 和报告。
-6. 从 `origin.png` 提取最大外部轮廓，归一化后比较掩膜 IoU/Dice、轮廓距离、径向签名和长宽比/紧致度/凸实度/填充率；允许四分之一旋转和水平镜像配准，并记录最优变换。
-7. 用 NetworkX 构建无向带属性图，计算 `fop_adjacent`、到 FOP 的最短路径 `depth`、`local_neighbors` 多重集合、FOP 功能构成、局部功能边签名、层级—功能签名和度分布。
+- 项目类型、建设规模、地上/地下建筑面积、层数、座席和场地工艺；
+- 目标 CSV 对应任务书的全项目、单体、分馆还是竞赛核心局部；
+- 必需功能及最低数量；
+- 必须与 FOP/缓冲根节点直接联系的功能；
+- 各类人流、物流和竞赛流线的短捷/分离要求；
+- 可计算、仅可代理、只能人工复核的要求；
+- 场地轮廓是否真的可从任务书中提取为几何数据。
 
-## 节点映射与评分
+按 [references/taskbook-profile-schema.md](references/taskbook-profile-schema.md) 建立画像。每项要求保留原文摘要、章节/表格位置、硬约束/软约束和可计算性。
 
-1. 先计算外形边界得分；它是最高优先级，也进入综合得分。边界得分由掩膜 IoU 38%、轮廓相似 22%、径向签名 20%、几何描述子 20% 组成，并通过最弱证据门控抑制“局部像但整体不符”的误匹配。
-2. 按 `function` 分组；为同类测试节点与候选节点计算方向、FOP 邻接、局部邻域、层级和面积节点对得分。方向缺失时从节点对权重中移除并重新归一化。
-3. 使用匈牙利算法，代价为 `1 - 节点对得分`，求每个功能组的最大总相似度一对一映射。
-4. 记录每个测试节点的候选节点、节点分项、目标/候选面积占比、层级、象限、未匹配状态和候选额外节点；不得合并同名但不同编号的节点。
-5. 内部逻辑维度为 `direction`、`function`、`topology`、`depth`、`area`、`global`。拓扑必须额外比较 FOP 功能构成、局部功能边、层级—功能签名和度分布。
-6. 默认综合权重：`boundary=0.48`、`direction=0.10`、`function=0.15`、`topology=0.13`、`depth=0.05`、`area=0.05`、`global=0.04`。严格排序顺序为：`boundary -> direction -> function -> topology -> depth -> area -> global`；默认分箱宽度 `0.02`。缺失内部维度从综合权重和排序键中移除后重新归一化，外形边界不可用时不能生成正式排名。
-
-## 强制交付物
-
-在用户给定的结果根目录下创建新的自包含案例目录，目录名必须**只使用目标案例路径最后一级名称**，不得添加候选库、`论文式`、`分析`或日期等后缀。例如目标目录为 `.../乌兹别克（已取整）（不含缓冲区）`、结果根目录为 `result/20260803`，则输出为：
-
-```text
-result/20260803/
-└── 乌兹别克（已取整）（不含缓冲区）/
-    ├── 01_匹配数据/
-    │   ├── all_results.csv
-    │   ├── top20_results.csv
-    │   ├── top10_results.csv
-    │   ├── 外形边界特征对比.csv
-    │   ├── 场馆结构对比表.csv
-    │   ├── 拓扑结构对比明细.csv
-    │   ├── 功能区覆盖对比表.csv
-    │   ├── 节点映射明细.csv
-    │   ├── Top20_多维对比表.csv
-    │   ├── 目标案例基准特征.json
-    │   └── full_match_details.json
-    ├── 02_分析图/
-    │   ├── 匹配结果摘要图.png
-    │   ├── 全量候选_外形-内部一致性散点图.png
-    │   ├── 外形边界_Top20对比图.png
-    │   ├── Top20_结构指纹分解图.png
-    │   ├── 前10名_外形与内部评分分解.png
-    │   ├── Top20_外形与内部排序对照.png
-    │   └── Top20_排序稳定性对照.png
-    ├── 03_Top3深度分析/
-    │   ├── rank_XX_candidate_<id>_综合对照.png
-    │   ├── rank_XX_candidate_<id>_图像复核.png
-    │   ├── rank_XX_candidate_<id>_外形边界对比.png
-    │   ├── rank_XX_candidate_<id>_内部逻辑对比.png
-    │   ├── rank_XX_candidate_<id>_拓扑映射.png
-    │   ├── rank_XX_candidate_<id>_节点映射.png
-    │   └── top3_节点映射明细.csv
-    └── 04_分析报告/
-        ├── 匹配分析报告.md
-        ├── Top10_匹配深度分析报告.docx
-        └── Top10_报告图件/
-```
-
-`01_匹配数据` 必须用准确、可复算的表格拆开外形边界、功能覆盖、节点映射、FOP骨架、局部边、层级功能和全局结构，不得只给综合分；`02_分析图` 必须建立外形证据与内部证据的交叉验证；`03_Top3深度分析` 保存前三名的外形与内部专项证据；`04_分析报告` 保存 Markdown、Word 和 Word 内嵌图件。所有文件名保持上述功能性命名，禁止加上 `论文式`、`高级` 等修饰词。
-
-所有分析图必须满足 [references/paper-figure-standard.md](references/paper-figure-standard.md) 的论文式高级图要求。这是交付条件，不是可选美化。
-
-## 报告与验收
-
-报告必须明确区分“外形边界相似”“内部拓扑逻辑相似”和“平面图片人工复核”。最大外部轮廓是正式评分依据；不得把颜色、文字、材质或内部填色写成外形评分依据。说明边界提取质量、最优配准、缺失字段、跳过候选、参数、排序规则和数据限制。
-
-使用 `scripts/create_top10_word_report.py` 生成 Word 报告。每个 Top 10 案例都必须有独立小节，不能只把前 3 名放入文档。使用 `python-docx` 生成后，必须渲染为 PNG 逐页检查；若本机缺少 LibreOffice，则尝试本地 Word 的无界面 PDF 导出，并在交付时如实说明无法完成的渲染检查。
+### 3. 执行五维匹配
 
 运行：
 
 ```powershell
-python "<skill-dir>/scripts/validate_match_outputs.py" --result-dir "<result-root>/<目标案例名>"
+python "<skill-dir>/scripts/run_taskbook_match.py" `
+  --target-dir "<target-dir>" `
+  --candidate-root "<candidate-root>" `
+  --profile "<taskbook_profile.json>" `
+  --output-root "<result-root>"
 ```
 
-先验证 CSV/JSON/图件完整性，再目视检查每张图的标题、图例、注释、编号、映射线和长文本。需要转换为正式 Word 文档时，保留 Markdown 源文件，并按文档生成流程完成渲染检查。
+默认五维有效权重为：面积35%、功能28%、拓扑23%、FOP层级9%、全局结构5%。使用连续面积可行性门控，避免功能齐全但面积相差数十倍的候选被错误推荐。
 
-## 标准执行入口
+节点只在相同 `function` 内进行匈牙利一对一映射。候选额外节点允许存在；目标节点缺失必须记为未匹配并按零分处理。根节点只与根节点对应。
 
-按以下顺序使用本 skill 自带的脚本；三个脚本均只读取原始案例目录，结果仅写入新的案例结果目录：
+### 4. 排序与建筑可用性
+
+按五维加权和得到 Top15。随后独立判断：
+
+- `可作为重点原型`
+- `条件式原型`
+- `局部组织参考`
+- `不建议直接原型化`
+
+不要为了“结果好看”抬高不合格候选。面积严重失配时，保留排序和证据，但明确无强匹配。
+
+在原 Top15 内生成 A–E 五个权值放大场景：主导维度55%，其余45%按基础权重比例分配，并继续应用面积门控。不要为 A–E 单独生成匹配数据 CSV；只在04 Word中汇总。
+
+### 5. 生成01–05交付
+
+严格执行 [references/delivery-contract.md](references/delivery-contract.md)。每个目标案例固定输出五个文件夹：
+
+1. `01_Top15强匹配数据`
+2. `02_Top3重点详细分析图`
+3. `03_Top15综合分析图`
+4. `04_A-E单项权值放大分类汇总`
+5. `05_Top15带权值强分类汇总`
+
+Top3 每个候选输出8张多角度独立PNG，并追加 `09_原始拓扑综合诊断.png`；Top15每个候选输出6张独立PNG。03根目录固定输出18张全局/证据图：旧版01–11，加上12目标CSV逻辑拓扑、13原图/原始拓扑双索引和14–18五个A–E场景综合证据页。不得以综合诊断替代多角度独立图。所有正式分析图使用3840×2160；保存每个候选的 `origin.png`、原始拓扑副本、案例信息 JSON 和统一索引。
+
+生成图件：
 
 ```powershell
-python "<skill-dir>/scripts/run_topology_match.py" `
-  --target-dir "<target-dir>" --candidate-root "<candidate-root>" `
-  --output-root "<result-root>" --task-name "<task-name>"
-
-python "<skill-dir>/scripts/render_topology_paper_analysis.py" `
-  --result-dir "<result-root>/<目标案例名>" --target-dir "<target-dir>" `
-  --candidate-root "<candidate-root>"
-
-python "<skill-dir>/scripts/create_top10_word_report.py" `
-  --result-dir "<result-root>/<目标案例名>" --target-dir "<target-dir>" `
+python "<skill-dir>/scripts/render_taskbook_analysis.py" `
+  --result-dir "<result-root>/<目标案例名>" `
+  --target-dir "<target-dir>" `
   --candidate-root "<candidate-root>"
 ```
 
-`run_topology_match.py` 默认使用面积半衰减比 `3.0`、目标面积尺度 `1.0` 与严格分箱宽度 `0.02`。只有用户明确说明目标与候选面积量纲的换算关系时，才可使用 `--target-area-scale` 修改默认尺度；不得从图像估计或自动猜测尺度。
+04与05均为 Word。04必须引用Top15双索引与A–E五张场景证据页；05覆盖完整Top15并嵌入目标逻辑图、Top15双索引和Top3原始拓扑综合诊断，不得只写 Top3。生成 Word 时使用文档工具的渲染—检查流程；若本机缺少渲染器，如实说明结构检查与视觉渲染检查的完成状态。每个交付目录只保留一个规范文件名；文件被Word占用时停止并提示关闭，不要在结果目录创建“新版/增强版/最终版”等重复文件。
 
-## 仓库定位
+生成Word：
 
-- 目标案例通常在 `图匹配算法数据/【目标案例】*/<案例>/`。
-- 候选库通常在 `图匹配算法数据/【无分类】【只有good】Topology extract合并数据集/<层级>/<类别>/`。
-- 提取笔记本位于 `代码/`。
-- 输出优先写到现有 `result/`；不存在时才使用 `结果/`。
+```powershell
+python "<skill-dir>/scripts/create_taskbook_word_reports.py" `
+  --result-dir "<result-root>/<目标案例名>"
+```
 
-不要混合 L1、L1_TF、L2 或不同场馆类别。若目标或候选库不明确，列出已发现的可选目录后询问用户。
+同一批次包含两个或更多目标案例时，逐案例完成04/05后再生成批次整合报告：
+
+```powershell
+python "<skill-dir>/scripts/create_taskbook_word_reports.py" `
+  --batch-root "<result-root>"
+```
+
+双案例规范文件名为 `场馆图像形状与拓扑联合匹配报告（双案例整合版）.docx`，不得并存旧版和增强版副本。
+
+### 6. 验收
+
+运行：
+
+```powershell
+python "<skill-dir>/scripts/validate_match_outputs.py" `
+  --result-dir "<result-root>/<目标案例名>"
+```
+
+同时检查：
+
+- 评分降序、权重和、各维贡献和综合分一致；
+- Top15、Top3、origin来源和索引一致；
+- PNG分辨率、长标签、图例、编号和文本不裁切；
+- Top15候选原图/纯拓扑双索引完整，Top3综合诊断同时含目标逻辑图、候选原图、候选原始拓扑叠加、纯拓扑和五维解释；
+- 节点编号统一规范化，保证 `0`、`0.0` 与字符串形式指向同一节点，目标逻辑图不得漏边；
+- 体育场等候选集中分数接近时，图表仍能区分面积与任务书短板；
+- Word表格不溢出、行不被错误拆分、重复表头有效；
+- 04/05及批次整合报告使用唯一规范文件名，结果目录中没有同内容重复Word；
+- 所有限制、不可计算要求和人工复核项可见。
+
+## 旧版兼容
+
+`scripts/run_topology_match.py`、`scripts/render_topology_paper_analysis.py` 和 `scripts/create_top10_word_report.py` 保留为旧版“外轮廓优先”兼容入口。不要在任务书驱动任务中调用它们作为最终排序流程。只有用户明确要求边界优先且轮廓语义、尺度与对象范围一致时，才读取旧版边界规则并运行。
+
+## 交付说明
+
+向用户报告：输出根目录、两个或多个案例的 Top1、综合分、任务书符合度、建筑原型可用性、是否存在强匹配，以及未进入评分的任务书要求。不要把综合匹配度表述为规范合规结论或最终设计决策。
